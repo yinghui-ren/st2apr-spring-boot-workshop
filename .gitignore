@@ -1,0 +1,7 @@
+target/
+.idea/
+*.iml
+*.Zone.Identifier
+
+# Windows download metadata sidecars
+*Zone.Identifier
