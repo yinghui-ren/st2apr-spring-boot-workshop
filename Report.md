@@ -1,67 +1,57 @@
 # Spring Boot Workshop Report
 
-## Part 1 – Create and run the project
-
 ### Q1.7 What does the IDE do before and while starting the application?
 
-Before starting, the IDE resolves the Maven dependencies and compiles the source code if needed. It then launches the configured Java main class. While the application starts, Spring Boot creates its application context, scans for components, configures the required beans, and starts the embedded web server.
+Before running the app, the IDE gets the Maven dependencies and compiles the code if needed. It then runs the main class. Spring Boot starts the application context, finds the components, and starts the embedded web server.
 
 ### Q1.8 What does “Tomcat started on port 8080 with context path '/'” mean? Who installed Tomcat?
 
-The embedded Tomcat server is listening for HTTP requests on port 8080. The context path `/` means the application is served from the root of that server. Spring Boot brings Tomcat into the project through the `spring-boot-starter-web` dependency; I do not need to install a separate Tomcat server.
+It means the app is available through Tomcat on port 8080, starting at the server's root path. Tomcat comes from the `spring-boot-starter-web` dependency, so I did not install it separately.
 
 ### Q1.10 What are the roles of `@SpringBootApplication` and `SpringApplication.run(...)`?
 
-`@SpringBootApplication` combines `@SpringBootConfiguration`, `@EnableAutoConfiguration`, and `@ComponentScan`. Together, they mark the configuration class, enable Spring Boot's automatic configuration, and scan this package and its subpackages for components. `SpringApplication.run(...)` bootstraps the Spring application context and starts the application.
+`@SpringBootApplication` enables Spring Boot configuration and auto-configuration, and tells Spring where to look for components. `SpringApplication.run(...)` starts the application context and the app itself.
 
 ### Q1.11 Why must the application be restarted after a code change?
 
-The running JVM has already loaded the application classes and created the Spring beans. Editing a source file does not normally replace those loaded classes or rebuild the application context, so a restart is needed for the new code to take effect. Some development tools support automatic restart or reload, but that is a separate feature.
-
-## Part 2 – The first endpoint
+The running app is using the classes it loaded at startup. Changing a source file does not usually update those classes in the running process, so I need to restart the app to use the change. DevTools can restart it automatically when configured.
 
 ### Q2.3 Which annotations are needed, and what happens under the hood?
 
-`@RestController` marks the class as a web controller whose return values are written to the response body. `@GetMapping("/programmers")` maps HTTP GET requests for that path to the method. Spring MVC discovers this mapping during startup and, when a request arrives, its dispatcher routes the request to the matching controller method.
+`@RestController` tells Spring that this class handles web requests and that its return values go in the response body. `@GetMapping("/programmers")` connects a GET request for that URL to the method. Spring MVC finds this mapping at startup and calls the method when a matching request arrives.
 
 ### Q2.4 Why is printing the values in `main` a bad idea?
 
-The `main` method should only start the application. Printing a response there does not expose an HTTP endpoint and mixes application startup with request handling. Keeping web behavior in a controller makes it easier to understand, reuse, and change independently.
+Printing from `main` only writes to the console; it does not give a client an HTTP endpoint. `main` starts the app, while a controller handles requests. Keeping those jobs separate makes the code easier to follow.
 
 ### Q2.7 Who converts the returned Java objects to JSON, and when?
 
-After the controller returns, Spring MVC uses an HTTP message converter. In this project, Jackson serializes the `Programmer` objects as JSON while Spring writes the HTTP response. The controller can return Java objects without manually building JSON strings.
-
-## Part 3 – Persistence and layered architecture
+Spring MVC uses Jackson to turn the returned `Programmer` objects into JSON when it builds the HTTP response. I can return Java objects from the controller instead of creating JSON strings myself.
 
 ### Q3.1 What is Spring Boot trying to do when the application fails before datasource configuration?
 
-Adding Spring Data JPA activates persistence auto-configuration. Spring Boot tries to configure a `DataSource` and initialize JPA, but without a JDBC URL or an available embedded database it cannot determine how to connect. This shows that a starter brings in dependencies and automatic configuration, not just a library that remains inactive until called directly.
+Adding Spring Data JPA makes Spring Boot try to configure a database connection and JPA at startup. Without a JDBC URL or an embedded database, it does not know what database to connect to, so startup fails. I then configured the MariaDB connection in `application.properties`.
 
 ### Q3.2 Where does `jakarta.persistence` come from, and why `jakarta` instead of `javax`?
 
-The JPA annotations come from the Jakarta Persistence API, brought in transitively by `spring-boot-starter-data-jpa`. Spring Boot 3 uses Jakarta EE APIs, which use the `jakarta.*` namespace. Older tutorials may use `javax.persistence` because they target earlier Java EE and Spring versions.
+The JPA annotations come from the Jakarta Persistence API, included through `spring-boot-starter-data-jpa`. Spring Boot 3 uses the `jakarta.*` package names. Older examples may use `javax.persistence` because they were written for earlier versions.
 
 ### Q3.3 How is a JPA entity different from a POJO, and how are its fields mapped?
 
-A POJO is an ordinary Java object. A JPA entity is also a Java object, but JPA annotations make it a persistent object that Hibernate maps to database rows. `@Table(name = "programmer")` maps the class to the `programmer` table. Hibernate's naming strategy converts `lastName` to `last_name` and `favoriteBook` to `favorite_book`; explicit column names are not needed for those fields because the naming strategy supplies them.
+A POJO is a regular Java object. An entity is a Java object that JPA can save to and load from the database. In my code, `@Table(name = "programmer")` maps the `Programmer` class to the `programmer` table. The naming strategy maps fields such as `lastName` to columns such as `last_name`.
 
 ### Q3.4 Where do the repository methods come from?
 
-`JpaRepository` declares common persistence operations such as `findAll`, `findById`, `save`, and `deleteById`. Spring Data JPA detects the repository interface and creates a proxy implementation at runtime, backed by JPA and the configured entity manager.
+Methods such as `findAll`, `findById`, `save`, and `deleteById` are provided by `JpaRepository`. Spring Data JPA creates the repository implementation when the app starts, so I do not have to write those basic database operations myself.
 
 ### Q3.5 Why prefer constructor injection over field injection?
 
-Constructor injection makes a class's required dependencies explicit and allows them to be `final`. It also makes the class easier to instantiate in a unit test without starting Spring. Field injection hides the dependency and relies on framework reflection to populate it.
-
-## Part 4 – Full CRUD
+With constructor injection, the required dependencies are visible in the constructor and can be stored in `final` fields. It also makes the class easier to instantiate in a test. Field injection hides those dependencies inside the class.
 
 ### Q4.1 What is the difference between PUT and PATCH, and which fits a replacement?
 
-PUT replaces the resource representation with the one supplied by the client. PATCH applies a partial change to the existing resource. Since this operation sends the complete programmer data to replace the existing data, PUT is the better fit.
+PUT sends a replacement representation for the resource; PATCH changes only selected fields. My update endpoint receives the full programmer object, so PUT fits this operation.
 
 ### Q4.2 Where does `@Transactional` make sense, and what happens when it is used?
 
-Transactions make sense around service operations that perform related database work, especially updates that read an existing programmer and then change and save it. They also make sense for multi-step create or delete operations when those steps must succeed or fail together. Simple reads can use read-only transactions where useful; repository methods already provide transactions for their own individual operations.
-
-Spring applies transaction behavior around the service call: it starts a database transaction, commits when the method completes successfully, and rolls back by default when an unchecked exception escapes. This matters especially for update because the lookup and changes should behave as one unit; a failure must not leave a partially applied update.
+I would put `@Transactional` on a service operation that needs several database steps to succeed together, such as loading a programmer and updating it. Spring commits the transaction if the method succeeds and rolls it back if an unchecked exception is thrown. This keeps the update from being left halfway done if something fails.
